@@ -1,0 +1,22 @@
+{
+  // Example Worker config. Copy to worker/wrangler.jsonc and fill in your own values.
+  // Build first: python3 tools/build.py
+  "name": "krs-kitchen-app",
+  "main": "build/index.js",
+  "compatibility_date": "2026-11-18",
+  "workers_dev": false,
+  "preview_urls": false,
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html", "**/*.txt"], "fallthrough": false },
+    { "type": "Data", "globs": ["**/*.png"], "fallthrough": false }
+  ],
+  "routes": [{ "pattern": "kitchen.example.com", "custom_domain": true }],
+  "vars": {
+    "APPS_SCRIPT_URL": "YOUR_APPS_SCRIPT_URL",
+    "ACCESS_TEAM_DOMAIN": "YOUR_TEAM.cloudflareaccess.com",
+    "ACCESS_AUD": "YOUR_ACCESS_APPLICATION_AUD_TAG",
+    "ALLOWED_EMAILS": "you@example.com,teammate@example.com"
+  },
+  "observability": { "enabled": false }
+  // Secret (never in this file): KRS_API_SECRET
+}
