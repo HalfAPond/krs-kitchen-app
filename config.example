@@ -1,0 +1,21 @@
+# KRS Kitchen App: every value you would have to supply. All of these are placeholders.
+# Nothing in this repo contains a real value. Do not commit your real ones.
+
+# --- Google Apps Script (set in the project, not in a file) ---
+# Script property KRS_SS_ID                 = YOUR_SPREADSHEET_ID            (the Scan Log spreadsheet)
+# Script property KRS_HOSTED_SECRET_SHA256  = (set by the sheet menu "Hosted app: set API secret"; stores only a hash)
+# Script property S31_PIN_HASH / S31_PIN_SALT = (set by the sheet menu "Section 31: set PIN"; stores only a salted hash)
+# Web app deployment URL                    = YOUR_APPS_SCRIPT_URL           (ends in /exec)
+
+# --- Cloudflare Worker (worker/wrangler.jsonc, copied from worker/wrangler.example.jsonc) ---
+APPS_SCRIPT_URL=YOUR_APPS_SCRIPT_URL
+ACCESS_TEAM_DOMAIN=YOUR_TEAM.cloudflareaccess.com
+ACCESS_AUD=YOUR_ACCESS_APPLICATION_AUD_TAG
+ALLOWED_EMAILS=you@example.com,teammate@example.com
+
+# --- Cloudflare Worker secret (wrangler secret put KRS_API_SECRET) ---
+KRS_API_SECRET=YOUR_LONG_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
+
+# --- Google Sheet tabs the script expects (it creates most of them on first run) ---
+# Scan Station, Scan Log, Tare Table, Action Codes, Ingredients Received, Packaging Received, Deviations,
+# Labels, Batch Register, Products & Limits (your own products and process targets go here), Kitchen *, S31 Projects

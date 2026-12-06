@@ -1,0 +1,11 @@
+# Build output (rebuild with: python3 tools/build.py)
+dist/
+worker/build/
+node_modules/
+.wrangler/
+
+# Never commit real values
+.dev.vars
+config.local*
+wrangler.jsonc
+*.secret
