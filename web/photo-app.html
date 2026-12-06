@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KRS Receiving Photos</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Helvetica, Arial, sans-serif; margin: 0; padding: 14px; background: #f3f3f3; color: #111; font-size: 18px; }
+  h1 { font-size: 26px; margin: 4px 0 10px; }
+  .card { background: #fff; border-radius: 14px; padding: 14px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .card h2 { font-size: 22px; margin: 0 0 6px; }
+  .hint { color: #555; font-size: 15px; margin: 2px 0 10px; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  input[type=text], input[type=date] { width: 100%; font-size: 22px; padding: 12px; border: 2px solid #999; border-radius: 10px; background: #fffbe6; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 200px; }
+  button, .btn { display: block; width: 100%; font-size: 24px; font-weight: 700; padding: 22px 12px; min-height: 84px; border: 0; border-radius: 14px; margin: 8px 0; color: #fff; background: #1f6feb; text-align: center; text-decoration: none; cursor: pointer; }
+  button.cam { background: #0a7d32; }
+  button.small, .btn.small { font-size: 18px; min-height: 56px; padding: 12px; background: #6b7280; }
+  button.skip { background: #b45309; }
+  button:disabled { opacity: .5; }
+  .status { font-size: 18px; font-weight: 600; margin: 6px 0; }
+  .ok { color: #0a7d32; } .warn { color: #b45309; } .err { color: #c00; }
+  .thumbs img { height: 90px; margin: 4px; border-radius: 6px; border: 1px solid #ccc; }
+  .lotinfo { font-size: 17px; }
+  .media-picker{display:block;margin:10px 0;font-size:18px;font-weight:600;padding:10px;border:1px solid #aaa;border-radius:10px}.media-picker input[type=file]{display:block;width:100%;font-size:17px;min-height:44px;margin-top:6px}
+  #toast { position: fixed; left: 10px; right: 10px; bottom: 10px; padding: 16px; border-radius: 12px; background: #111; color: #fff; font-size: 20px; display: none; }
+</style>
+</head>
+<body>
+<h1>KRS Receiving Photos</h1>
+
+<div class="card">
+  <h2>Lot</h2>
+  <div class="hint">Scan or type the ING lot code (ING-YYMMDD-NN). Photos are optional: skipping never blocks the receiving scan.</div>
+  <input type="text" id="lot" autocapitalize="characters" autocomplete="off" placeholder="ING-260101-01">
+  <button class="small" id="loadBtn" onclick="loadLot()">Load lot</button>
+  <div id="lotinfo" class="lotinfo"></div>
+  <label>Your initials</label>
+  <input type="text" id="initials" autocapitalize="characters" autocomplete="off" maxlength="5">
+</div>
+
+<div class="card" id="card-LOT-CODE">
+  <h2>1. Lot number / code on the container</h2>
+  <div class="hint">Get the supplier lot # and best-by in the picture.</div>
+  <div id="picker-LOT-CODE"></div>
+  <div class="row">
+    <button class="small skip" onclick="skip('LOT-CODE')">Skip (no photo)</button>
+  </div>
+  <div class="status" id="st-LOT-CODE"></div><div class="thumbs" id="th-LOT-CODE"></div>
+</div>
+
+<div class="card" id="card-PICK-LABEL">
+  <h2>2. Foodservice pick label</h2>
+  <div class="hint">The supplier's pick / pack label on the case or bucket.</div>
+  <div id="picker-PICK-LABEL"></div>
+  <div class="row">
+    <button class="small skip" onclick="skip('PICK-LABEL')">Skip (no photo)</button>
+  </div>
+  <div class="status" id="st-PICK-LABEL"></div><div class="thumbs" id="th-PICK-LABEL"></div>
+</div>
+
+<div class="card" id="card-INVOICE">
+  <h2>3. Invoice</h2>
+  <div class="row">
+    <div><label>Invoice #</label><input type="text" id="inv" autocomplete="off"></div>
+    <div><label>Invoice date</label><input type="date" id="invdate"></div>
+  </div>
+  <label>Supplier</label><input type="text" id="supplier" autocomplete="off">
+  <button class="small" onclick="saveInvoice()">Save invoice # / date / supplier</button>
+  <div class="status" id="st-INVINFO"></div>
+  <div id="reuse"></div>
+  <div id="picker-INVOICE"></div>
+  <div class="row">
+    <button class="small skip" onclick="skip('INVOICE')">Skip (no photo)</button>
+  </div>
+  <div class="status" id="st-INVOICE"></div><div class="thumbs" id="th-INVOICE"></div>
+</div>
+
+<div class="card" id="card-PACKING-SLIP">
+  <h2>Packing slip (optional)</h2>
+  <div id="picker-PACKING-SLIP"></div>
+  <div class="status" id="st-PACKING-SLIP"></div><div class="thumbs" id="th-PACKING-SLIP"></div>
+</div>
+
+<div class="card">
+  <a class="btn" id="doneBtn" href="#">DONE: back to the Scan Station</a>
+  <div class="hint">Photos land in Google Drive: <span id="folderHint">KRS Scan Log Photos / Ingredients / (lot)</span></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// RECEIVING-MEDIA-BEGIN: shared by the kitchen and standalone photo page.
+// Native, visible file controls keep the picker inside Safari's trusted tap.
+async function receivingMedia(file,opts){
+ opts=opts||{};
+ if(!file)throw new Error('Choose a photo or PDF first.');
+ const type=String(file.type||'').toLowerCase(),pdf=type==='application/pdf'||(!type&&/\.pdf$/i.test(file.name||''));
+ if(!pdf&&!/^image\//.test(type))throw new Error('Choose an image or PDF. For HEIC errors, choose a JPEG from Photos.');
+ if(file.size>25*1024*1024)throw new Error('File is over 25 MB. Choose a smaller photo or PDF.');
+ let blob=pdf?new Blob([file],{type:'application/pdf'}):file,thumb='';
+ if(!pdf){
+  const url=URL.createObjectURL(file);
+  try{
+   const img=await new Promise((resolve,reject)=>{const i=new Image();const timer=setTimeout(()=>reject(new Error('Photo could not be decoded. Choose a JPEG from Photos.')),20000);i.onload=()=>{clearTimeout(timer);resolve(i);};i.onerror=()=>{clearTimeout(timer);reject(new Error('Photo could not be decoded. Choose a JPEG from Photos.'));};i.src=url;});
+   // opts.maxBytes (lot-code reading) keeps more pixels for tiny print but stays under Drive's 2 MB OCR limit.
+   let dim=opts.maxDim||1600,q=opts.quality||0.83;const limit=opts.maxBytes||0;
+   for(let attempt=0;attempt<8;attempt++){
+    const scale=Math.min(1,dim/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    blob=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Photo processing timed out. Try a smaller JPEG.')),20000);c.toBlob(b=>{clearTimeout(timer);b?resolve(b):reject(new Error('Could not resize photo. Try a JPEG.'));},'image/jpeg',q);});
+    if(!limit||blob.size<=limit)break;
+    if(q>0.55)q=Math.max(0.5,q-0.12);else dim=Math.round(dim*0.8);
+   }
+  }finally{URL.revokeObjectURL(url);}
+ }
+ if(opts.maxBytes&&blob.size>opts.maxBytes)throw new Error('Photo is still too large to read. Try a closer photo.');
+ if(blob.size>5*1024*1024)throw new Error('Attachment exceeds 5 MB. Choose a smaller PDF or photo.');
+ const dataUrl=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('Could not read attachment. Choose it again.'));r.readAsDataURL(blob);});
+ if(!pdf)thumb=dataUrl;
+ return {dataUrl,thumb,name:file.name||'receipt',mime:pdf?'application/pdf':'image/jpeg'};
+}
+function receivingPicker(host,{cameraLabel='Take photo',libraryLabel='Choose photo or PDF',libraryAccept='image/*,application/pdf',onFile,multiple=false}){
+ const controls=[];
+ let picking=false;
+ [[cameraLabel,true],[libraryLabel,false]].forEach(([text,camera])=>{
+  const label=document.createElement('label');label.className='media-picker';label.append(document.createTextNode(text));
+  const input=document.createElement('input');input.type='file';input.accept=camera?'image/*':libraryAccept;
+  if(camera)input.setAttribute('capture','environment');input.setAttribute('aria-label',text);
+  if(multiple&&!camera)input.multiple=true;
+  input.onchange=async()=>{if(picking)return;const files=input.files?Array.prototype.slice.call(input.files):[];if(!files.length)return;picking=true;controls.forEach(c=>c.disabled=true);try{for(let i=0;i<files.length;i++)await onFile(files[i]);}finally{input.value='';picking=false;controls.forEach(c=>c.disabled=false);}};
+  label.append(input);host.append(label);controls.push(input);
+ });return controls;
+}
+// RECEIVING-MEDIA-END
+
+
+var BOOT = /*BOOT*/{};
+var state = { kind: null, busy: 0, counts: {} };
+var MAX_SIDE = 1600, QUALITY = 0.82;
+
+function $(id) { return document.getElementById(id); }
+function toast(msg, ms) { var t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(function () { t.style.display = 'none'; }, ms || 3000); }
+function setStatus(kind, msg, cls) { var e = $('st-' + kind); e.textContent = msg; e.className = 'status ' + (cls || ''); }
+function lotCode() { return String($('lot').value || '').trim().toUpperCase(); }
+function validLot(l) { return /^(ING|PKG)-\d{6}-\d{2}$/.test(l); }
+function run() { return google.script.run; }
+
+function init() {
+  $('lot').value = BOOT.lot || '';
+  $('inv').value = BOOT.inv || '';
+  $('initials').value = BOOT.initials || '';
+  $('doneBtn').href = BOOT.sheetUrl || '#';
+  if(BOOT.returnKitchen) $('doneBtn').textContent='DONE: back to Kitchen / print labels';
+  if (BOOT.mode === 'dialog') { $('doneBtn').onclick = function () { google.script.host.close(); return false; }; $('doneBtn').textContent = 'DONE: close'; }
+  $('lot').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadLot(); } });
+  ['LOT-CODE','PICK-LABEL','INVOICE','PACKING-SLIP'].forEach(function(kind){receivingPicker($('picker-'+kind),{cameraLabel:kind==='INVOICE'?'Take invoice picture':'Take photo: '+kind.toLowerCase().replace('-',' '),libraryLabel:'Choose from Photos / PDF: '+kind.toLowerCase(),onFile:async function(file){if(!validLot(lotCode()))return setStatus(kind,'Enter a valid lot first.','err');await uploadOne(kind,file);}});});
+  if (lotCode()) loadLot();
+}
+
+function loadLot() {
+  var l = lotCode();
+  if (!validLot(l)) { $('lotinfo').innerHTML = '<span class="err">Lot code must look like ING-260101-01</span>'; return; }
+  $('lotinfo').textContent = 'Loading ' + l + ' ...';
+  run().withSuccessHandler(showLot).withFailureHandler(fail('lotinfo')).photoGetLot(l);
+}
+
+function showLot(info) {
+  var h = '<b>' + info.lot + '</b>: ';
+  h += info.onSheet ? (info.item || '(ingredient not typed yet)') + (info.received ? ' - received ' + info.received : '') : '<span class="warn">not on Ingredients Received yet (OK: post the RECEIVE scan, photos still attach to this lot)</span>';
+  $('lotinfo').innerHTML = h;
+  if (info.supplier && !$('supplier').value) $('supplier').value = info.supplier;
+  if (info.invoiceNo && !$('inv').value) $('inv').value = info.invoiceNo;
+  if (info.invoiceDate && !$('invdate').value) $('invdate').value = info.invoiceDate;
+  if (info.folderUrl) $('folderHint').innerHTML = '<a href="' + info.folderUrl + '" target="_blank">open this lot\'s folder</a>';
+  state.counts = info.counts || {};
+  ['LOT-CODE', 'PICK-LABEL', 'INVOICE'].forEach(function (k) {
+    var c = state.counts[k] || 0, s = (info.skipped || {})[k];
+    setStatus(k, c ? c + ' photo(s) on file' : (s ? 'marked: no photo (skipped)' : 'no photo yet'), c ? 'ok' : 'warn');
+  });
+  updInvBtn();
+  if ($('inv').value) checkReuse();
+  $('card-PACKING-SLIP').hidden=false;
+  $('card-LOT-CODE').hidden=/^PKG-/.test(info.lot);
+  $('card-PICK-LABEL').hidden=/^PKG-/.test(info.lot);
+}
+  
+
+function updInvBtn() { var label=$('picker-INVOICE').querySelector('label');if(label)label.firstChild.textContent='Take invoice picture — page '+((state.counts['INVOICE']||0)+1); }
+
+function uploadOne(kind, file) {
+  setStatus(kind, 'Uploading ...', '');
+  state.busy++;
+  return receivingMedia(file).then(function (p) {
+    if(p.thumb){var im=document.createElement('img');im.src=p.thumb;im.alt='Selected '+kind+' photo';$('th-'+kind).replaceChildren(im);}
+    return new Promise(function (resolve) {
+      var o = { lot: lotCode(), kind: kind, dataUrl: p.dataUrl, initials: $('initials').value,
+                invoiceNo: $('inv').value, invoiceDate: $('invdate').value, supplier: $('supplier').value };
+      run().withSuccessHandler(function (r) {
+        state.busy--;
+        state.counts[kind] = r.count;
+        setStatus(kind, 'Saved ' + r.name + ' (' + r.count + ' on file)', 'ok');
+        if(!p.thumb)$('th-'+kind).textContent='PDF saved: '+p.name;
+        if (r.folderUrl) $('folderHint').innerHTML = '<a href="' + r.folderUrl + '" target="_blank">open this lot\'s folder</a>';
+        if (kind === 'INVOICE') updInvBtn();
+        toast('Saved ' + kind.toLowerCase().replace('-', ' ') + ' photo');
+        resolve();
+      }).withFailureHandler(function (e) {
+        state.busy--;
+        setStatus(kind, 'NOT saved: ' + (e && e.message ? e.message : e) + ' - try again', 'err');
+        resolve();
+      }).photoUpload(o);
+    });
+  }).catch(function (e) { state.busy--; setStatus(kind, 'NOT saved: ' + e.message, 'err'); });
+}
+
+function skip(kind) {
+  if (!validLot(lotCode())) { toast('Enter / scan the lot code first'); return; }
+  run().withSuccessHandler(function () { setStatus(kind, 'marked: no photo (skipped)', 'warn'); })
+       .withFailureHandler(fail('st-' + kind)).photoSkip(lotCode(), kind, $('initials').value);
+}
+
+function saveInvoice() {
+  if (!validLot(lotCode())) { toast('Enter / scan the lot code first'); return; }
+  if (!$('inv').value) { setStatus('INVINFO', 'Type the invoice # first', 'err'); return; }
+  run().withSuccessHandler(function (r) { setStatus('INVINFO', r.message, 'ok'); showReuse(r.existing); })
+       .withFailureHandler(fail('st-INVINFO'))
+       .photoSaveInvoiceInfo(lotCode(), $('inv').value, $('invdate').value, $('supplier').value, $('initials').value);
+}
+
+function checkReuse() {
+  run().withSuccessHandler(showReuse).photoInvoicePages($('inv').value, lotCode());
+}
+
+function showReuse(ex) {
+  var d = $('reuse');
+  if (!ex || !ex.pages || !ex.pages.length) { d.innerHTML = ''; return; }
+  d.innerHTML = '<div class="status warn">Invoice ' + ex.invoiceNo + ' already has ' + ex.pages.length + ' page(s) on file (lot ' + ex.lots.join(', ') + ').</div>' +
+    '<button class="small" onclick="linkInvoice()">Use those ' + ex.pages.length + ' page(s) for this lot too</button>';
+}
+
+function linkInvoice() {
+  run().withSuccessHandler(function (r) { state.counts['INVOICE'] = r.count; setStatus('INVOICE', 'Linked ' + r.linked + ' page(s) from the same invoice (' + r.count + ' on file)', 'ok'); $('reuse').innerHTML = ''; updInvBtn(); })
+       .withFailureHandler(fail('st-INVOICE')).photoLinkInvoice(lotCode(), $('inv').value, $('initials').value);
+}
+
+function fail(id) { return function (e) { var el = $(id) || $('st-' + id); el.innerHTML = '<span class="err">Error: ' + (e && e.message ? e.message : e) + '</span>'; }; }
+
+window.onload = init;
+</script>
+</body>
+</html>
